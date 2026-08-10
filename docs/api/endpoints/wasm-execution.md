@@ -18,7 +18,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # **WebAssembly Execution API**
 
-Execute WebAssembly (WASM) binaries (hosted on GitHub) within the SGX enclave on the secured data pool. The binary must be verified using its SHA256 hash before execution. The API also requires the JSON schema.
+Execute a WebAssembly binary within the SGX enclave over the sealed data pool. The binary is fetched from GitHub and its SHA256 must match the hash committed on-chain when the DRT was created.
 
 ## Endpoint
 
@@ -32,13 +32,19 @@ Content-Type: `application/json`
 
 ## Request Body
 
+Identical in shape to [Python execution](python-execution.md) — the redemption envelope plus the committed code identity:
+
 ```json
 {
+    "signed_transaction": "base64 of the signed legacy transaction",
     "github_url": "URL to the WASM binary on GitHub",
-    "expected_hash": "SHA256 hash of the WASM binary",
-    "json_schema": ...
+    "code_hash": "SHA256 of the binary",
+    "ephemeral_pubkey": "base58 Ed25519 public key",
+    "ephemeral_signature": "base64 signature over the transaction signature"
 }
 ```
+
+The binary runs under the `wasmi` interpreter inside the enclave.
 
 ## Response
 

@@ -20,7 +20,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 ## Prerequisites
 
-Before installing the Nautilus MVP, ensure your system meets the following requirements:
+Before installing SGX MVP, ensure your system meets the following requirements:
 
 ### System Requirements
 
@@ -41,6 +41,9 @@ Before installing the Nautilus MVP, ensure your system meets the following requi
     sudo apt-get install python3-numpy python3-scipy
     ```
 
+    !!! note "3.8 is pinned deliberately"
+        The enclave links `libpython3.8` and the manifest lists the 3.8 paths as trusted files. Moving to a newer Python changes MRENCLAVE and requires updating `sgx-mvp.manifest.template` to match.
+
 2. **Gramine**
 
     Follow the instructions in the [Gramine Installation Guide](https://gramine.readthedocs.io/en/stable/installation.html#install-gramine-packages-1) under "Install Gramine packages" and [Prepare a signing key](https://gramine.readthedocs.io/en/stable/quickstart.html#prepare-a-signing-key).
@@ -57,6 +60,8 @@ Before installing the Nautilus MVP, ensure your system meets the following requi
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
     source $HOME/.cargo/env
     ```
+
+    The toolchain version is pinned by `sgx-mvp/rust-toolchain.toml` and rustup honours it automatically. It must match the version recorded in `sgx-mvp/measurements.toml`, since the compiler is an input to the enclave measurement.
 
 4. **General Dependencies**
 
@@ -131,14 +136,45 @@ Ensure you have a [Gramine signing key](https://gramine.readthedocs.io/en/stable
 
     Check the paths in `sgx-mvp.manifest.template` and modify if necessary.
 
-2. **Build Instructions**
+2. **Oracle Trust Anchors**
+
+    The manifest bakes the oracle URL and Ed25519 public key, the Solana cluster and the DRT program ID into MRENCLAVE. Committed defaults live in `sgx-mvp/deploy.mk`; the two oracle values are deliberately left empty there and supplied by `sgx-mvp/deploy.local.mk`, which is gitignored and included first so it wins.
+
+    The build fails closed — without `ORACLE_URL` and a 64-character lowercase hex `ORACLE_PUBKEY_HEX`, the manifest is never generated. See [Keys and Secrets](../deployment/keys-and-secrets.md).
+
+3. **Build Instructions**
 
     ```sh
-    make SGX=1 mvp RA_TYPE=dcap
+    make SGX=1
     ```
 
-3. **Run NTLS MVP**
+    Builds `sgx-mvp.manifest`, `sgx-mvp.manifest.sgx` and `sgx-mvp.sig`. `RA_TYPE` defaults to `dcap`.
+
+4. **Run NTLS MVP**
 
     ```sh
-    gramine-sgx sgx-mvp
+    make SGX=1 start-sgx-mvp
     ```
+
+5. **Read the Measurements**
+
+    ```sh
+    make show-measurements
+    ```
+
+    Prints MRENCLAVE, MRSIGNER, ISV_PROD_ID and ISV_SVN from `sgx-mvp.sig` — the values the [attestation client](../attestation/client-setup.md) is given.
+
+    !!! note "This build is for development"
+        The root `sgx-mvp.manifest.template` sets `sgx.debug = true`. Deployable images are built with the Docker workflow, which uses a separate template with debug hardcoded off — see the [Docker Deployment Guide](docker-deployment.md).
+
+## Working Without SGX
+
+The `oracle-verify` crate — transaction parsing, oracle assertion checks, replay state — builds and tests on any machine, with no Gramine or SGX hardware. The enclave binary itself links `libpython3.8` and only builds in the Gramine environment.
+
+```sh
+make dev-check   # fast compile check
+make dev-build   # host dev build
+make dev-test    # cargo test
+```
+
+Run `make help` for the full target list.

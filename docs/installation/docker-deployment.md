@@ -18,11 +18,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # **Docker Deployment Guide**
 
-This guide explains how to build and run the Nautilus SGX MVP using Docker containers.
+This guide explains how to build and run SGX MVP using Docker containers.
 
 ## Prerequisites
 
-Before deploying the Nautilus MVP with Docker, ensure your system meets the following requirements:
+Before deploying SGX MVP with Docker, ensure your system meets the following requirements:
 
 ### System Requirements
 
@@ -60,29 +60,58 @@ Before deploying the Nautilus MVP with Docker, ensure your system meets the foll
 
 ### Build Instructions
 
-1. **Navigate to Docker Directory**
+All of the following are run from `sgx-mvp/`.
+
+1. **Build the Image**
 
     ```sh
-    cd sgx-mvp/docker
+    make docker-build
     ```
 
-2. **Build Docker Image**
+    Wraps `docker/build.sh ubuntu20`, passing the enclave signing key in as a BuildKit secret so it never lands in an image layer. The build refuses to start unless the oracle trust anchors are set — see [SGX MVP Installation](sgx-mvp.md) and [Keys and Secrets](../deployment/keys-and-secrets.md).
 
-    For Ubuntu 20.04:
-    ```sh
-    sudo ./build.sh ubuntu20
-    ```
+    Unlike the native build, this uses `docker/sgx-mvp.manifest.template`, which hardcodes `sgx.debug = false`.
 
-3. **Run Container**
+2. **Run the Container**
 
     ```sh
-    sudo docker run -p 8080:8081 \
-        --device=/dev/sgx_enclave \
-        --device=/dev/sgx_provision \
-        sgx-mvp:stable-focal
+    make docker-run
     ```
 
-### Verification Steps
+    Passes through `/dev/sgx_enclave` and `/dev/sgx_provision`, and mounts the host `data/` directory at `/data`. Override the location with `make docker-run DATA_DIR=/path`.
+
+    !!! warning "`/data` is sealed to the measurement"
+        That directory is an encrypted mount keyed by MRENCLAVE. Any change that moves the measurement — a dependency bump, a new oracle key — leaves existing pool data unreadable.
+
+3. **Stop the Container**
+
+    ```sh
+    make docker-stop
+    ```
+
+### Verifying the Build
+
+The image is built deterministically, so its measurement can be reproduced from source rather than trusted.
+
+1. **Read the Measurement**
+
+    ```sh
+    make docker-sigstruct
+    ```
+
+    Extracts the SIGSTRUCT from the built image and prints the `[enclave]` block — MRENCLAVE, MRSIGNER, ISV_PROD_ID, ISV_SVN and the debug flag — in the form used by `measurements.toml`.
+
+2. **Check It Against the Committed Value**
+
+    ```sh
+    make verify-mrenclave
+    ```
+
+    Rebuilds with `--no-cache` and fails if the resulting MRENCLAVE differs from the one recorded in `sgx-mvp/measurements.toml`. CI runs this on every push.
+
+    `measurements.toml` is what makes that reproducible: it pins the base image by digest, the Ubuntu apt snapshot, the Gramine and Rust versions, and a fixed SIGSTRUCT date so the measurement does not drift from one day to the next. `make docker-pins` prints resolved apt versions when those pins need refreshing.
+
+### Runtime Checks
 
 1. **Check Container Status**
 
@@ -103,12 +132,10 @@ Before deploying the Nautilus MVP with Docker, ensure your system meets the foll
 
 ## Configuration
 
-### Environment Variables
-
-* `HOST`: Service host address (default: 127.0.0.1)
-* `PORT`: Internal service port (default: 8080)
-
 ### Port Mappings
 
-* Internal port: 8080
-* External port: 8081 (configurable via Docker run command)
+The enclave binds `127.0.0.1:8080` inside Gramine. A `socat` bridge in the container listens on `8081` and forwards to it, and `make docker-run` publishes that as host port `8080`.
+
+```text
+host 8080  →  container 8081 (socat)  →  enclave 127.0.0.1:8080
+```

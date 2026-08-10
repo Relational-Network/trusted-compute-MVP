@@ -20,9 +20,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 The Data Pool APIs allow you to create and manage data pools within the SGX enclave.
 
+Both endpoints take the redemption envelope described in the [API Overview](../overview.md) — the data itself travels in `payload` as a JSON *string*, hashed byte-for-byte against the commitment in the redemption transaction's memo.
+
 ## Create Data Pool
 
-Creates a new data pool with the provided data, pending DRT verification.
+Creates a new data pool, authorised by an on-chain pool creation.
 
 ### Endpoint
 
@@ -38,20 +40,15 @@ Content-Type: `application/json`
 
 ```json
 {
-    "data": {
-        "Column_1": [
-            "value1",
-            "value2",
-            "value3"
-        ],
-        "Column_2": [
-            "valueA",
-            "valueB",
-            "valueC"
-        ]
-    }
+    "signed_transaction": "base64 of the signed legacy transaction",
+    "payload": "{\"Column_1\":[\"value1\",\"value2\"],\"Column_2\":[\"valueA\",\"valueB\"]}",
+    "ephemeral_pubkey": "base58 Ed25519 public key",
+    "ephemeral_signature": "base64 signature over the transaction signature"
 }
 ```
+
+!!! warning "`payload` is hashed exactly as sent"
+    Serialize the JSON once, commit its hash on chain, and send those same bytes. Re-serializing in between — different key order, different whitespace — changes the hash and the enclave rejects the request.
 
 ### Response
 
@@ -81,7 +78,7 @@ Content:
 
 ## Append Data Pool
 
-Appends new data to an existing data pool, pending DRT verification.
+Appends new data to an existing data pool, authorised by redeeming an append DRT. The redemption is single-use.
 
 ### Endpoint
 
@@ -97,16 +94,10 @@ Content-Type: `application/json`
 
 ```json
 {
-    "data": {
-        "Column_1": [
-            "new_value1",
-            "new_value2"
-        ],
-        "Column_2": [
-            "new_valueA",
-            "new_valueB"
-        ]
-    }
+    "signed_transaction": "base64 of the signed legacy transaction",
+    "payload": "{\"Column_1\":[\"new_value1\"],\"Column_2\":[\"new_valueA\"]}",
+    "ephemeral_pubkey": "base58 Ed25519 public key",
+    "ephemeral_signature": "base64 signature over the transaction signature"
 }
 ```
 

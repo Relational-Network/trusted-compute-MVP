@@ -115,7 +115,6 @@ nav:
       - Data Pool: api/endpoints/data-pool.md
       - Python Execution: api/endpoints/python-execution.md
       - WASM Execution: api/endpoints/wasm-execution.md
-    - Postman Guide: api/postman-collection/usage-guide.md
   - Attestation:
     - Guide: attestation/guide.md
     - Client Setup: attestation/client-setup.md

@@ -16,19 +16,24 @@ You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <https://www.gnu.org/licenses/>.  
 -->
 
-# **Nautilus Documentation**
+# **Documentation**
 
-Welcome to the documentation for the Nautilus Trusted Compute MVP. This project implements secure data processing using Intel SGX enclaves.
+The project runs analysis over pooled data inside an Intel SGX enclave, where the right to run that analysis is granted on-chain rather than by whoever operates the enclave.
 
 ## Overview
 
-The Nautilus MVP provides:
+A request passes through three components:
 
-* Secure data pooling and processing in SGX enclaves
-* Remote attestation capabilities via Azure DCAP
-* Support for both Python and WebAssembly workloads
-* REST API interface for data operations
-* Confidential computing guarantees through hardware-based isolation
+1. **Solana program (`drt-manager`)** — data pools and their Digital Right Tokens (DRTs) live on devnet. Redeeming a DRT burns it and emits the event that authorises exactly one operation: appending data, or running a specific Python or WebAssembly computation.
+2. **Oracle** — a stateless service that reads the finalised transaction and returns a signed (Ed25519 JWS) assertion of what happened on chain. It holds no state and fails closed.
+3. **SGX enclave (`sgx-mvp`)** — verifies the caller's own transaction signature, checks the oracle's assertion against a public key baked into its measurement, then executes the workload over the sealed data pool.
+
+Two properties follow from that arrangement:
+
+* The oracle URL and public key are part of MRENCLAVE, so attesting the measurement tells a client which oracle the enclave will trust. See the [Attestation Guide](attestation/guide.md).
+* Pool data lives in an encrypted mount keyed by that same measurement, so it is readable only by the exact enclave that wrote it.
+
+The production image is built deterministically, which means the measurement can be rebuilt from source and compared rather than taken on trust — see `sgx-mvp/measurements.toml` and the [Docker Deployment Guide](installation/docker-deployment.md).
 
 ## Next Steps
 

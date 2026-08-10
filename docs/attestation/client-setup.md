@@ -38,6 +38,9 @@ This guide covers the setup and configuration of the attestation client for veri
     export RA_TLS_ALLOW_SW_HARDENING_NEEDED=1
     ```
 
+    !!! warning "Development only"
+        Each `RA_TLS_ALLOW_*` flag switches off a check that exists for a reason — `DEBUG_ENCLAVE_INSECURE` in particular accepts enclaves whose memory can be inspected. Do not set them when verifying a production image, which is built with debug off.
+
 2. **AESM Service**
 
     ```sh
@@ -57,25 +60,31 @@ make attest
 
 ## Client Usage
 
-1. **Quote Generation**
+1. **Get the Expected Measurements**
+
     ```sh
-    # Extract enclave measurements
-    gramine-sgx-sigstruct-view sgx-mvp.sig
+    make show-measurements
     ```
 
-2. **Measurement Verification**
+    Reads `sgx-mvp.sig` and prints MRENCLAVE, MRSIGNER, ISV_PROD_ID and ISV_SVN. For a deployed image, use `make docker-sigstruct`, or take the committed values from `sgx-mvp/measurements.toml`.
+
+    !!! note "Measurements are not listed in these docs on purpose"
+        They change with every dependency or trust-anchor change. Always read them from the build you intend to verify, and compare against `measurements.toml` rather than against a value copied out of a document.
+
+2. **Verify a Running Enclave**
+
     ```sh
-    # Check specific measurements
     [APPLICATION_PORT=... APPLICATION_HOST=...] ./attest dcap <mrenclave> <mrsigner> <isv_prod_id> <isv_svn>
     ```
 
-3. **Example Verification**
+    For a locally running enclave:
 
     ```sh
-    APPLICATION_HOST=127.0.0.1 APPLICATION_PORT=8080 ./attest dcap b6b4ed529d21daad3180cde2759bf7f6b0533b4b78f02ffdf48158e80b48c421 0d75a9bcadf105daec4c45f7cde9ebbf6af1aea9436d5ca259fb84efd51460ac 0 0
+    APPLICATION_HOST=127.0.0.1 APPLICATION_PORT=8080 \
+        ./attest dcap "$MRENCLAVE" "$MRSIGNER" 0 0
     ```
 
-    Expected Output:
+    The client opens an RA-TLS connection, validates the quote embedded in the certificate against the measurements you supplied, then issues `GET /health` over the attested channel. Expected output:
 
     ```text
     [ using our own SGX-measurement verification callback (via command line options) ]
@@ -100,35 +109,36 @@ make attest
     HTTP/1.1 200 OK
     content-length: 17
     content-type: text/plain
-    date: Wed, 20 Nov 2024 08:23:58 GMT
 
     Server is running
     Connection closed by server after receiving data
     ```
 
+    A mismatch fails the handshake — there is no partial success to interpret.
+
 
 ## Docker Container Attestation
 
-1. **Build Container and Get Signature**
+1. **Build the Image**
 
-    Check [Docker Deployment Guide](../installation/docker-deployment.md) for complete instructions on building and setting up the Docker environment.
+    See the [Docker Deployment Guide](../installation/docker-deployment.md) for the full workflow.
 
     ```sh
-    cd sgx-mvp/docker
-    # Build container - this will also create docker-sgx-mvp.sig
-    ./build.sh ubuntu20
+    make docker-build
     ```
 
-2. **View Container Measurements**
+2. **Read Its Measurements**
 
     ```sh
-    # View signature details
-    gramine-sgx-sigstruct-view docker-sgx-mvp.sig
+    make docker-sigstruct
     ```
 
-3. **Verify Container**
+    Prints the `[enclave]` block in the same form as `measurements.toml`. `make verify-mrenclave` rebuilds `--no-cache` and confirms it still matches the committed value.
+
+3. **Verify the Running Container**
 
     ```sh
-    # Using measurements from docker container
     ./attest dcap <mrenclave> <mrsigner> <isv_prod_id> <isv_svn>
     ```
+
+    Note that a production image is built with `sgx.debug = false`, so `RA_TLS_ALLOW_DEBUG_ENCLAVE_INSECURE` should not be set when verifying it.

@@ -18,7 +18,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # **Python Execution API**
 
-Execute Python scripts (hosted on GitHub) within the SGX enclave on the secured data pool. The script must be verified using its SHA256 hash before execution.
+Execute a Python script within the SGX enclave over the sealed data pool. The script is fetched from GitHub and its SHA256 must match the hash committed on-chain when the DRT was created.
 
 ## Endpoint
 
@@ -32,12 +32,19 @@ Content-Type: `application/json`
 
 ## Request Body
 
+The redemption envelope from the [API Overview](../overview.md). There is no `payload` — the data is already sealed in the pool. Instead the code identity is named, and must match what the redemption transaction committed to:
+
 ```json
 {
+    "signed_transaction": "base64 of the signed legacy transaction",
     "github_url": "URL to the Python script on GitHub",
-    "expected_hash": "SHA256 hash of the Python script"
+    "code_hash": "SHA256 of the script",
+    "ephemeral_pubkey": "base58 Ed25519 public key",
+    "ephemeral_signature": "base64 signature over the transaction signature"
 }
 ```
+
+The enclave downloads the script, hashes it, and refuses to run anything that does not match. The DRT is burned by the redemption either way, so publishing a stale hash costs the caller their token.
 
 ## Response
 

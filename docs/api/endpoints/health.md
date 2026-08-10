@@ -18,7 +18,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # **Health Check API**
 
-A simple endpoint to verify that the server is running and responsive.
+A simple endpoint to verify that the server is running and responsive. It is the only endpoint that does not require a redemption envelope, which makes it the usual target for an attestation handshake.
 
 ## Endpoint
 
@@ -30,6 +30,8 @@ GET /health
 None required
 
 ## Response
+
+Plain text, not JSON.
 
 **Success Response:**
 
