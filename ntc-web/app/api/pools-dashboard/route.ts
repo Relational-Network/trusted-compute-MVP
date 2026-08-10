@@ -33,8 +33,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
     }
     
-    const { name, description, poolSequenceId, chainAddress, feeVaultAddress, ownershipMintAddress, schemaDefinition, allowedDrts } = body;
-    
+    const { name, description, poolSequenceId, chainAddress, feeVaultAddress, ownershipMintAddress, schemaDefinition, allowedDrts, validateOnly } = body;
+
+    // The caller can run every check below without writing anything. This save
+    // happens only after the pool exists on-chain and its enclave VM has been
+    // provisioned, so a rejection here strands a pool that has already been
+    // paid for; the creation screen runs the same validation before asking the
+    // wallet to sign. Sharing one code path is the point — a separate
+    // preflight would be free to drift from what actually gets enforced.
+
     // Validate that all required fields are present
     const missingFields = [];
     if (!name) missingFields.push("name");
@@ -50,11 +57,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Missing required fields", missingFields }, { status: 400 });
     }
 
-    // Map on-chain drt_types back to catalogue ids. This runs after the pool
-    // has already been created on-chain and its enclave provisioned, so an
-    // unrecognised type here strands a paid-for pool with no database record:
-    // the catalogue is the single source of truth precisely so this list
-    // cannot fall behind the one the creation screen offers.
+    // Map on-chain drt_types back to catalogue ids. The catalogue is the single
+    // source of truth so this cannot fall behind the list the creation screen
+    // offers, which is exactly how it broke before.
     const mappedDrtIds = allowedDrts.map((drt: string) => catalogueIdForChainType(drt));
 
     if (mappedDrtIds.some((id: string | undefined): id is undefined => id === undefined)) {
@@ -72,7 +77,14 @@ export async function POST(request: NextRequest) {
     if (!clerkUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    
+
+    // Everything above is a pure check. Stop here for a preflight, before the
+    // user record is touched and before any pool is written.
+    if (validateOnly) {
+      return NextResponse.json({ valid: true });
+    }
+
+
     let user = await prisma.user.findUnique({ 
       where: { clerkId: clerkUser.id } 
     });

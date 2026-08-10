@@ -835,26 +835,11 @@ function PoolCreationStep({
         };
       });
 
-      // Start the VM deployment in parallel if not skipped
       let vmDeploymentPromise;
       let measurements = null;
       let publicIp: string | null = null;
       let vmName: string | null = null;
-      
-      if (!skipVmCreation) {
-        updateProgress(0, "Creating New VM", "loading", "Deploying VM, please wait...");
-        await new Promise(resolve => setTimeout(resolve, 5000));
-        vmDeploymentPromise = deployTEE(poolName)
-          .then(deploymentId => {
-            setTeeDeploymentId(deploymentId);
-            return deploymentId;
-          })
-          .catch(err => {
-            console.error("VM deployment error:", err);
-            throw err;
-          });
-      }
-  
+
       /* ----------------------------------------------------------------
          Single-signature path
       ---------------------------------------------------------------- */
@@ -889,7 +874,61 @@ function PoolCreationStep({
         new BN(ownershipSupply)
       );
 
-      // 3) one wallet approval for the whole batch
+      // 3) the off-chain record is written only once the pool exists on-chain
+      //    and its enclave VM has been provisioned, so a validation failure
+      //    there costs a pool and a running VM that the app has no record of.
+      //    Every field it checks is already known, so run the same validation
+      //    now, while a rejection is free.
+      const chainAddress = pdas.poolPda.toBase58();
+      const drtMintAddresses: Record<string, string> = {};
+      for (const [drtType, mintAddress] of Object.entries(pdas.drtMintPdas)) {
+        drtMintAddresses[drtType] = mintAddress.toBase58();
+      }
+      const poolRecord = {
+        name: poolName,
+        description,
+        poolSequenceId: poolId,
+        chainAddress,
+        feeVaultAddress: pdas.feeVaultPda.toBase58(),
+        ownershipMintAddress: pdas.ownershipMintPda.toBase58(),
+        schemaDefinition: schemaDefinition,
+        allowedDrts: drtConfigs.map((config) => config.drtType),
+        drtMintAddresses,
+      };
+
+      updateProgress(1, "Checking pool details", "loading");
+      const preflight = await fetch("/api/pools-dashboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...poolRecord, validateOnly: true }),
+      });
+      if (!preflight.ok) {
+        const problem = await preflight.json().catch(() => null);
+        throw new Error(
+          `${problem?.error ?? "Pool details were rejected"} — nothing has been created, so this costs nothing to fix and retry.`
+        );
+      }
+
+      // 4) only now start the VM, which is the expensive part and cannot be
+      //    handed back. It still runs in parallel with the wallet approval,
+      //    which is where the wait actually is.
+      if (!skipVmCreation) {
+        updateProgress(0, "Creating New VM", "loading", "Deploying VM, please wait...");
+        // The delay stays inside the promise: awaiting it here would hold the
+        // wallet prompt back by five seconds for no reason.
+        vmDeploymentPromise = new Promise<void>(resolve => setTimeout(resolve, 5000))
+          .then(() => deployTEE(poolName))
+          .then(deploymentId => {
+            setTeeDeploymentId(deploymentId);
+            return deploymentId;
+          })
+          .catch(err => {
+            console.error("VM deployment error:", err);
+            throw err;
+          });
+      }
+
+      // 5) one wallet approval for the whole batch
       let sent;
       try {
         [sent] = await signSendBatchWithMemo(
@@ -914,8 +953,6 @@ function PoolCreationStep({
       console.log("Pool TX:", sent.tx);
       updateProgress(1, "Pool created (mints initialised & funded)", "success");
 
-      const chainAddress   = pdas.poolPda.toBase58();
-  
       // If VM creation is enabled, wait for the TEE deployment to complete
       if (!skipVmCreation) {
         updateProgress(2, "Waiting for Enclave", "loading", "Deploying enclave, please wait...");
@@ -1003,31 +1040,11 @@ function PoolCreationStep({
       const currentStep = skipVmCreation ? 2 : steps.length;
       updateProgress(currentStep - 1, "Saving pool data off-chain", 'loading');
       
-      // Prepare DRT types for database
-      const drtTypes = drtConfigs.map(config => config.drtType);
-      
-      // Create a mapping of DRT types to their mint addresses
-      const drtMintAddresses: Record<string, string> = {}; // Properly typed now
-      for (const [drtType, mintAddress] of Object.entries(pdas.drtMintPdas)) {
-        drtMintAddresses[drtType] = mintAddress.toBase58();
-      }
-      
-      const payload = {
-        name: poolName,
-        description,
-        poolSequenceId: poolId,
-        chainAddress,
-        feeVaultAddress: pdas.feeVaultPda.toBase58(),
-        ownershipMintAddress: pdas.ownershipMintPda.toBase58(),
-        schemaDefinition: schemaDefinition,
-        allowedDrts: drtTypes,
-        drtMintAddresses: drtMintAddresses, 
-      };
-  
+      // Same record the preflight above already validated.
       const res = await fetch("/api/pools-dashboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(poolRecord),
       });
       
       if (!res.ok) {
