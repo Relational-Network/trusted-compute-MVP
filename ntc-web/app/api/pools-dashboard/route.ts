@@ -20,17 +20,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-
-// Define valid DRT types
-type FrontendDrtType = 'append' | 'w_compute_median' | 'py_compute_median';
-type DatabaseDrtType = 'APPEND_DATA_POOL' | 'EXECUTE_MEDIAN_WASM' | 'EXECUTE_MEDIAN_PYTHON' | 'OWNERSHIP_TOKEN';
-
-// Map frontend DRT names to database IDs with type safety
-const DRT_MAPPING: Record<FrontendDrtType, DatabaseDrtType> = {
-  'append': 'APPEND_DATA_POOL',
-  'w_compute_median': 'EXECUTE_MEDIAN_WASM',
-  'py_compute_median': 'EXECUTE_MEDIAN_PYTHON'
-} as const;
+import { catalogueIdForChainType } from "@/lib/drtCatalogue";
 
 export async function POST(request: NextRequest) {
   try {
@@ -60,15 +50,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Missing required fields", missingFields }, { status: 400 });
     }
 
-    // Map and validate DRT IDs with type checking
-    const mappedDrtIds = allowedDrts.map((drt: string) => {
-      return DRT_MAPPING[drt as FrontendDrtType];
-    });
-    
-    // Check for any undefined mappings
-    if (mappedDrtIds.some((id: DatabaseDrtType | undefined): id is undefined => id === undefined)) {
+    // Map on-chain drt_types back to catalogue ids. This runs after the pool
+    // has already been created on-chain and its enclave provisioned, so an
+    // unrecognised type here strands a paid-for pool with no database record:
+    // the catalogue is the single source of truth precisely so this list
+    // cannot fall behind the one the creation screen offers.
+    const mappedDrtIds = allowedDrts.map((drt: string) => catalogueIdForChainType(drt));
+
+    if (mappedDrtIds.some((id: string | undefined): id is undefined => id === undefined)) {
       const invalidDrts = allowedDrts.filter(
-        (drt: string) => !DRT_MAPPING[drt as FrontendDrtType]
+        (drt: string) => !catalogueIdForChainType(drt)
       );
       console.error("Invalid DRT types:", invalidDrts);
       return NextResponse.json({
@@ -99,7 +90,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Include OWNERSHIP_TOKEN along with other DRTs
-    const allDrtIds = ['OWNERSHIP_TOKEN' as DatabaseDrtType, ...mappedDrtIds];
+    const allDrtIds: string[] = ['OWNERSHIP_TOKEN', ...mappedDrtIds];
     
     // Create the new pool with properly typed DRT IDs
     const newPool = await prisma.pool.create({
@@ -113,7 +104,7 @@ export async function POST(request: NextRequest) {
         schemaDefinition,
         ownerId: user.id,
         allowedDRTs: {
-          create: allDrtIds.map((drtId: DatabaseDrtType) => ({
+          create: allDrtIds.map((drtId: string) => ({
             drtId
           })),
         },

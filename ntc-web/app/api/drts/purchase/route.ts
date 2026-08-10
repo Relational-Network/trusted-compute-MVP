@@ -20,13 +20,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { prisma } from "@/lib/prisma"; // Use shared Prisma instance
-
-// Map from frontend DRT type names to database IDs
-const DRT_TYPE_MAP: Record<string, string> = {
-  "append": "APPEND_DATA_POOL",
-  "w_compute_median": "EXECUTE_MEDIAN_WASM",
-  "py_compute_median": "EXECUTE_MEDIAN_PYTHON"
-};
+import { catalogueIdForChainType } from "@/lib/drtCatalogue";
 
 export async function POST(req: NextRequest) {
   try {
@@ -66,8 +60,8 @@ export async function POST(req: NextRequest) {
       }, { status: 404 });
     }
 
-    // Map frontend DRT type to database ID
-    const databaseDrtId = DRT_TYPE_MAP[data.drtId] || data.drtId;
+    // Callers pass either an on-chain drt_type or a catalogue id already.
+    const databaseDrtId = catalogueIdForChainType(data.drtId) ?? data.drtId;
     console.log(`Mapping frontend DRT type "${data.drtId}" to database ID "${databaseDrtId}"`);
     
     // Check if the DRT type exists in database

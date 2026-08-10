@@ -30,7 +30,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-import { DRT_CATALOGUE, chainTypeFor, isSelectable, runtimeFor } from "../lib/drtCatalogue";
+import {
+  DRT_CATALOGUE,
+  catalogueIdForChainType,
+  chainTypeFor,
+  isSelectable,
+  runtimeFor,
+} from "../lib/drtCatalogue";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
@@ -62,6 +68,18 @@ test("every chain type resolves to the runtime it claims", () => {
 test("chain types are distinct", () => {
   const seen = new Set(DRT_CATALOGUE.map((entry) => entry.chainType));
   assert.equal(seen.size, DRT_CATALOGUE.length);
+});
+
+test("every chain type maps back to the id it came from", () => {
+  // The pool is saved to the database only after it exists on-chain and its
+  // enclave has been provisioned, and the save translates on-chain drt_types
+  // back to catalogue ids. A gap here strands a paid-for pool with no record,
+  // which is how a hardcoded three-entry copy of this map failed once a
+  // creator could pick a fourth DRT.
+  for (const entry of DRT_CATALOGUE) {
+    assert.equal(catalogueIdForChainType(chainTypeFor(entry.id)), entry.id);
+  }
+  assert.equal(catalogueIdForChainType("py_compute_variance"), undefined);
 });
 
 test("an unknown id throws rather than guessing a chain type", () => {

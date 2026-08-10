@@ -54,6 +54,7 @@ export const DRT_CATALOGUE: readonly CatalogueEntry[] = [
 ] as const;
 
 const BY_ID = new Map(DRT_CATALOGUE.map((entry) => [entry.id, entry]));
+const BY_CHAIN_TYPE = new Map(DRT_CATALOGUE.map((entry) => [entry.chainType, entry]));
 
 export function catalogueEntry(id: string): CatalogueEntry | undefined {
   return BY_ID.get(id);
@@ -84,4 +85,16 @@ export function chainTypeFor(id: string): string {
 
 export function runtimeFor(id: string): DrtRuntime | undefined {
   return BY_ID.get(id)?.runtime;
+}
+
+/**
+ * Catalogue id for an on-chain drt_type; the inverse of chainTypeFor.
+ *
+ * Server routes need this to record what a pool created on-chain actually
+ * contains. Returns undefined rather than throwing so a caller can decide
+ * whether an unrecognised type is a client bug or a pool created by an older
+ * build.
+ */
+export function catalogueIdForChainType(chainType: string): string | undefined {
+  return BY_CHAIN_TYPE.get(chainType)?.id;
 }
