@@ -248,7 +248,7 @@ const EnclaveDialog = ({ pool, onAttest }: { pool: Pool; onAttest: () => Promise
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <a
-              href="https://github.com/ntls-io/trusted-compute-MVP/blob/main/sgx-mvp/attest.c"
+              href="https://github.com/Relational-Network/trusted-compute-MVP/blob/main/sgx-mvp/attest.c"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-2 text-blue-500 hover:text-blue-700"

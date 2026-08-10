@@ -59,12 +59,12 @@ describe("drt_manager", () => {
   const PYTHON_DRT_TYPE = "py_compute_median";
 
   // GitHub URLs and hashes for different DRT types
+  const EXAMPLES =
+    "https://github.com/Relational-Network/trusted-compute-MVP/blob/main/drt-examples";
   const APPEND_URL =
-    "https://github.com/ntls-io/trusted-compute-MVP/blob/main/sgx-mvp/json-append/src/lib.rs";
-  const WASM_URL =
-    "https://github.com/ntls-io/WASM-Binaries-MVP/blob/master/bin/get_median_wasm.wasm";
-  const PYTHON_URL =
-    "https://github.com/ntls-io/Python-Scripts-MVP/blob/main/calculate_median.py";
+    "https://github.com/Relational-Network/trusted-compute-MVP/blob/main/sgx-mvp/json-append/src/lib.rs";
+  const WASM_URL = `${EXAMPLES}/wasm/bin/median.wasm`;
+  const PYTHON_URL = `${EXAMPLES}/python/median.py`;
 
   const WASM_HASH =
     "728445d425153350b3e353cc96d29c16d5d81978ea3d7bad21f3d2b2dd76d813";

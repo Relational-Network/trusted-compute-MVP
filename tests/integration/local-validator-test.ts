@@ -47,7 +47,8 @@ const RPC_URL = process.env.SOLANA_RPC_URL ?? "http://127.0.0.1:8899";
 const PROGRAM_ID = process.env.DRT_PROGRAM_ID ?? "CME2Dg7UEW82Hf99rQetEi7Hc5Db9JQPx6Azmx1eWbEE";
 const IDL_PATH = process.env.DRT_IDL_PATH ?? "../../drt-manager/target/idl/drt_manager.json";
 
-const GITHUB_URL = "https://github.com/ntls-io/python-scripts/blob/main/calculate_mean.py";
+const GITHUB_URL =
+  "https://github.com/Relational-Network/trusted-compute-MVP/blob/main/drt-examples/python/mean.py";
 const CODE_HASH = process.env.TEST_CODE_HASH ?? "a".repeat(64);
 const CODE = { githubUrl: GITHUB_URL, codeHash: CODE_HASH };
 

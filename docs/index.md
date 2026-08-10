@@ -46,4 +46,4 @@ The production image is built deterministically, which means the measurement can
 
 This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
 
-The full license can be found in the [**LICENSE**](https://github.com/ntls-io/trusted-compute-MVP/blob/main/LICENSE) file in the repository.
+The full license can be found in the [**LICENSE**](https://github.com/Relational-Network/trusted-compute-MVP/blob/main/LICENSE) file in the repository.
